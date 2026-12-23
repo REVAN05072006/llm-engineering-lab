@@ -219,7 +219,7 @@ Scaling helps control the magnitude of the scores before Softmax.
 Softmax converts the scaled scores into normalized attention weights:
 
 ```math
-A = \operatorname{Softmax}(S_{scaled})
+A = \mathrm{Softmax}(S_{scaled})
 ```
 
 The weights in each row sum to approximately 1. Each row describes how one token distributes its attention across the tokens in the sequence.
