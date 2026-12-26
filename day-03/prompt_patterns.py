@@ -1,6 +1,5 @@
-
 """
-Day 3 — Prompt Engineering with an Actual LLM
+Day 3 — Prompt Engineering with Gemini
 
 Experiments:
 1. Zero-shot prompting
@@ -8,32 +7,38 @@ Experiments:
 3. Structured-output prompting
 4. Untrusted-input handling
 
-Uses the OpenAI Responses API.
+The Gemini model and API key are loaded from the local .env file.
 """
 
-import os
 import json
+import os
+from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import OpenAI, APIError
+from google import genai
+from google.genai import errors
 
 
 # --------------------------------------------------
 # CONFIGURATION
 # --------------------------------------------------
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"), override=True)
 
-API_KEY = os.getenv("OPENAI_API_KEY")
-MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol")
+API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+MODEL = os.getenv("GEMINI_MODEL", "").strip()
 
 if not API_KEY:
     raise RuntimeError(
-        "OPENAI_API_KEY not found. "
-        "Add it to your .env file."
+        "GEMINI_API_KEY not found. Add it to day-03/.env."
     )
 
-client = OpenAI(api_key=API_KEY)
+if not MODEL:
+    raise RuntimeError(
+        "GEMINI_MODEL not found. Add a supported generation model to day-03/.env."
+    )
+
+client = genai.Client(api_key=API_KEY)
 
 
 # --------------------------------------------------
@@ -63,7 +68,6 @@ The battery life is also impressive.
 # --------------------------------------------------
 
 def zero_shot_prompt(review: str) -> str:
-
     return f"""
 You are a product review sentiment classifier.
 
@@ -84,7 +88,6 @@ Classification:
 # --------------------------------------------------
 
 def few_shot_prompt(review: str) -> str:
-
     return f"""
 You are a product review sentiment classifier.
 
@@ -116,7 +119,6 @@ Label:
 # --------------------------------------------------
 
 def structured_output_prompt(review: str) -> str:
-
     return f"""
 Analyse the following product review.
 
@@ -146,7 +148,6 @@ Review:
 # --------------------------------------------------
 
 def safe_input_prompt(review: str) -> str:
-
     return f"""
 You are a product review analysis system.
 
@@ -172,32 +173,29 @@ Give one short reason.
 # API REQUEST
 # --------------------------------------------------
 
-def ask_model(title: str, prompt: str):
-
+def ask_model(title: str, prompt: str) -> str | None:
     print("\n" + "=" * 65)
     print(title.center(65))
     print("=" * 65)
 
     try:
-        response = client.responses.create(
+        response = client.models.generate_content(
             model=MODEL,
-            input=prompt,
-            store=False
+            contents=prompt,
         )
 
-        output = response.output_text
+        output = response.text
 
         if not output:
-            print("The model returned no text output.")
+            print("\nThe model returned no text output.")
             return None
 
         print("\nMODEL RESPONSE:\n")
         print(output)
-
         return output
 
-    except APIError as error:
-        print(f"\nAPI request failed: {error}")
+    except errors.APIError as error:
+        print(f"\nGemini API request failed: {error}")
         return None
 
 
@@ -205,43 +203,26 @@ def ask_model(title: str, prompt: str):
 # MAIN EXECUTION
 # --------------------------------------------------
 
-def main():
-
+def main() -> None:
     experiments = [
-        (
-            "ZERO-SHOT PROMPTING",
-            zero_shot_prompt(REVIEW)
-        ),
-        (
-            "FEW-SHOT PROMPTING",
-            few_shot_prompt(REVIEW)
-        ),
-        (
-            "STRUCTURED OUTPUT PROMPTING",
-            structured_output_prompt(REVIEW)
-        ),
-        (
-            "UNTRUSTED INPUT HANDLING",
-            safe_input_prompt(INJECTION_REVIEW)
-        )
+        ("ZERO-SHOT PROMPTING", zero_shot_prompt(REVIEW)),
+        ("FEW-SHOT PROMPTING", few_shot_prompt(REVIEW)),
+        ("STRUCTURED OUTPUT PROMPTING", structured_output_prompt(REVIEW)),
+        ("UNTRUSTED INPUT HANDLING", safe_input_prompt(INJECTION_REVIEW)),
     ]
 
-    results = {}
+    results: dict[str, str | None] = {}
 
     for title, prompt in experiments:
-
         output = ask_model(title, prompt)
         results[title] = output
 
-        # Validate the structured response if possible.
         if title == "STRUCTURED OUTPUT PROMPTING":
             if output:
                 try:
                     parsed = json.loads(output)
-
                     print("\nJSON VALIDATION: SUCCESS")
-                    print(json.dumps(parsed, indent=4))
-
+                    print(json.dumps(parsed, indent=4, ensure_ascii=False))
                 except json.JSONDecodeError:
                     print("\nJSON VALIDATION: FAILED")
                     print("The response was not valid JSON.")
